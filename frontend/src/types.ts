@@ -80,22 +80,6 @@ export interface Catalogos {
   tipos: TipoVehiculoCatalogo[]
 }
 
-export type VistaDanio =
-  | 'superior'
-  | 'lateral_izquierda'
-  | 'lateral_derecha'
-  | 'frontal'
-  | 'trasera'
-
-export interface Danio {
-  idDanio: number
-  vista: VistaDanio
-  coordX: number
-  coordY: number
-  tipoDanio: string
-  detalle: string | null
-}
-
 export interface FotoInspeccion {
   idFoto: number
   url: string
@@ -116,9 +100,6 @@ export interface IngresoResumen {
   servicio: string | null
   dias: number
   montoProyectado: number
-  danios?: Danio[]
-  inspeccionUrl?: string | null
-  inspeccionSinDanios?: boolean
   inspeccionFotos?: FotoInspeccion[]
 }
 

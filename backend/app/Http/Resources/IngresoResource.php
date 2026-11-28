@@ -69,18 +69,6 @@ class IngresoResource extends JsonResource
             'minutos' => $minutos,
             'dias' => $dias,
             'montoProyectado' => $monto,
-            'danios' => $this->whenLoaded('danios', fn () => $this->danios->map(fn ($danio) => [
-                'idDanio' => (int) $danio->idDanio,
-                'vista' => $danio->vista,
-                'coordX' => (float) $danio->coordX,
-                'coordY' => (float) $danio->coordY,
-                'tipoDanio' => $danio->tipoDanio,
-                'detalle' => $danio->detalle,
-            ])->values()),
-            'inspeccionUrl' => $this->inspeccionRuta
-                ? $request->getSchemeAndHttpHost().'/storage/'.$this->inspeccionRuta
-                : null,
-            'inspeccionSinDanios' => (bool) $this->inspeccionSinDanios,
             'inspeccionFotos' => $this->whenLoaded('fotos', fn () => $this->fotos->map(fn ($foto) => [
                 'idFoto' => (int) $foto->idFoto,
                 'url' => $request->getSchemeAndHttpHost().'/storage/'.$foto->ruta,

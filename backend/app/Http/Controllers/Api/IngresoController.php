@@ -19,10 +19,10 @@ use Illuminate\Validation\ValidationException;
 class IngresoController extends Controller
 {
     /**
-     * Ingresos activos (sin fecha de término) con monto proyectado.
+     * Ingresos activos (sin fecha de tÃ©rmino) con monto proyectado.
      */
     /**
-     * Estimación de días y monto antes de registrar el ingreso.
+     * EstimaciÃ³n de dÃ­as y monto antes de registrar el ingreso.
      */
     public function estimar(Request $request): JsonResponse
     {
@@ -58,7 +58,6 @@ class IngresoController extends Controller
             'vehiculo.tipo',
             'fila',
             'servicio',
-            'danios',
             'fotos',
         ])
             ->whereNull('fechaTermino')
@@ -69,7 +68,7 @@ class IngresoController extends Controller
     }
 
     /**
-     * Registra una recepción en patio de forma transaccional.
+     * Registra una recepciÃ³n en patio de forma transaccional.
      */
     public function store(StoreIngresoRequest $request): JsonResponse
     {
@@ -93,7 +92,7 @@ class IngresoController extends Controller
 
             if ($ocupadas >= (int) $fila->capacidadTotal) {
                 throw ValidationException::withMessages([
-                    'idFila' => 'La fila seleccionada ya está completa.',
+                    'idFila' => 'La fila seleccionada ya estÃ¡ completa.',
                 ]);
             }
 
@@ -107,7 +106,7 @@ class IngresoController extends Controller
 
                 if ($activo) {
                     throw ValidationException::withMessages([
-                        'patente' => 'El vehículo ya tiene un ingreso activo.',
+                        'patente' => 'El vehÃ­culo ya tiene un ingreso activo.',
                     ]);
                 }
             }
@@ -147,7 +146,7 @@ class IngresoController extends Controller
             ]);
         });
 
-        $ingreso->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'danios', 'fotos']);
+        $ingreso->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'fotos']);
 
         return (new IngresoResource($ingreso))
             ->response()
@@ -155,7 +154,7 @@ class IngresoController extends Controller
     }
 
     /**
-     * Previsualiza días y monto para una llegada determinada.
+     * Previsualiza dÃ­as y monto para una llegada determinada.
      */
     public function preview(Request $request, Ingreso $ingreso): JsonResponse
     {
@@ -228,7 +227,7 @@ class IngresoController extends Controller
 
         [$cerrado, $minutos, $dias, $monto, $vuelto] = $resultado;
 
-        $cerrado->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'danios', 'fotos']);
+        $cerrado->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'fotos']);
 
         return response()->json([
             'data' => new IngresoResource($cerrado),
@@ -272,7 +271,7 @@ class IngresoController extends Controller
 
     public function show(Ingreso $ingreso): JsonResponse
     {
-        $ingreso->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'danios', 'fotos']);
+        $ingreso->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'fotos']);
 
         return (new IngresoResource($ingreso))->response();
     }

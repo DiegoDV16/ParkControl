@@ -16,11 +16,6 @@ class Ingreso extends Model
 
     protected $guarded = [];
 
-    public function danios(): HasMany
-    {
-        return $this->hasMany(DanioVehiculo::class, 'idIngreso', 'idIngreso');
-    }
-
     public function fotos(): HasMany
     {
         return $this->hasMany(InspeccionFoto::class, 'idIngreso', 'idIngreso');
