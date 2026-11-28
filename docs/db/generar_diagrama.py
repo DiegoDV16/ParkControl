@@ -29,6 +29,9 @@ DOMINIOS = {
     "usuario": "core",
     "rol": "core",
     "pago": "transaccion",
+    "ingreso_accesorio": "transaccion",
+    "categoria_servicio": "catalogo",
+    "tarifa_servicio": "catalogo",
     "danio_vehiculo": "transaccion",
     "inspeccion_foto": "transaccion",
     "auditoria": "transaccion",
@@ -55,8 +58,11 @@ POSICIONES = {
     "configuracion": (1120, 40),
     "migrations": (1120, 180),
     "schema_migrations": (1120, 320),
+    "ingreso_accesorio": (680, 1080),
+    "categoria_servicio": (980, 1080),
+    "tarifa_servicio": (1260, 1080),
 }
-ANCHO_CANVAS = 1440
+ANCHO_CANVAS = 1580
 
 
 def consultar(sql: str) -> list[list[str]]:
@@ -179,7 +185,7 @@ for (tabla, columna), (destino, col_destino) in sorted(fks.items()):
 css = """
 *{box-sizing:border-box}
 body{margin:0;background:#eef2f7;color:#0f172a;font-family:'Segoe UI',system-ui,sans-serif}
-.page{width:1500px;padding:28px 36px 40px}
+.page{width:1640px;padding:28px 36px 40px}
 h1{font-size:26px;margin:0;letter-spacing:-.02em}
 .sub{color:#475569;font-size:13px;margin-top:6px}
 .legend{display:flex;gap:18px;margin-top:14px;font-size:12px;color:#334155;flex-wrap:wrap}

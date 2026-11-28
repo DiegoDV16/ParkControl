@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\TarifaServicio;
+
 class TarifaService
 {
     public const ESTADIA = [
@@ -9,13 +11,6 @@ class TarifaService
         'dia_3_5' => 7000,
         'fijo_6_7' => 40000,
         'fijo_8_mas' => 50000,
-    ];
-
-    public const SERVICIOS = [
-        'SEDAN' => ['Lavado' => 15000, 'Lavado y aspirado' => 22000, 'Aspirado' => 8000, 'Sin servicio' => 0],
-        'HATCHBACK' => ['Lavado' => 18000, 'Lavado y aspirado' => 25000, 'Aspirado' => 10000, 'Sin servicio' => 0],
-        'CAMIONETA' => ['Lavado' => 22000, 'Lavado y aspirado' => 30000, 'Aspirado' => 12000, 'Sin servicio' => 0],
-        'SUV' => ['Lavado' => 20000, 'Lavado y aspirado' => 28000, 'Aspirado' => 11000, 'Sin servicio' => 0],
     ];
 
     /**
@@ -51,19 +46,23 @@ class TarifaService
         return (float) self::ESTADIA['fijo_8_mas'];
     }
 
-    public static function servicio(?string $tipo, ?string $servicio): float
+    public static function precioServicio(?TarifaServicio $tarifa, bool $muySucio): float
     {
-        $tipo = strtoupper(trim((string) $tipo));
-        $servicio = trim((string) $servicio) !== '' ? trim((string) $servicio) : 'Sin servicio';
-        $matriz = self::SERVICIOS[$tipo] ?? self::SERVICIOS['SEDAN'];
+        if (! $tarifa) {
+            return 0;
+        }
 
-        return (float) ($matriz[$servicio] ?? 0);
+        if ($muySucio && $tarifa->precioMuySucio !== null) {
+            return (float) $tarifa->precioMuySucio;
+        }
+
+        return (float) $tarifa->precioNormal;
     }
 
-    public static function total(int $minutos, ?string $tipo, ?string $servicio): float
+    public static function total(int $minutos, float $precioServicio = 0, float $accesorios = 0): float
     {
         $dias = self::diasCobrables($minutos);
 
-        return round(self::estadia($dias) + self::servicio($tipo, $servicio), 0);
+        return round(self::estadia($dias) + $precioServicio + $accesorios, 0);
     }
 }

@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CobrarIngresoRequest;
 use App\Http\Requests\StoreIngresoRequest;
 use App\Http\Resources\IngresoResource;
+use App\Models\CategoriaServicio;
 use App\Models\Cliente;
 use App\Models\Ingreso;
+use App\Models\IngresoAccesorio;
+use App\Models\ServicioExtra;
 use App\Models\Vehiculo;
 use App\Services\TarifaService;
 use Carbon\Carbon;
@@ -19,21 +22,28 @@ use Illuminate\Validation\ValidationException;
 class IngresoController extends Controller
 {
     /**
-     * Ingresos activos (sin fecha de tÃ©rmino) con monto proyectado.
-     */
-    /**
-     * EstimaciÃ³n de dÃ­as y monto antes de registrar el ingreso.
+     * Estimación de días y monto antes de registrar el ingreso.
      */
     public function estimar(Request $request): JsonResponse
     {
         $datos = $request->validate([
-            'tipo' => ['nullable', 'string', 'max:15'],
-            'servicio' => ['nullable', 'string', 'max:25'],
+            'idCategoriaServicio' => ['required', 'integer', 'exists:categoria_servicio,idCategoriaServicio'],
+            'muySucio' => ['boolean'],
+            'accesorios' => ['nullable', 'array'],
+            'accesorios.*.idServicioExtra' => ['required_with:accesorios', 'integer', 'exists:servicioextra,idServicioExtra'],
+            'accesorios.*.cantidad' => ['required_with:accesorios', 'integer', 'min:1', 'max:10'],
             'fechaInicio' => ['required', 'date'],
             'horaInicio' => ['required', 'date_format:H:i'],
             'fechaRegreso' => ['nullable', 'date'],
             'horaRegreso' => ['nullable', 'date_format:H:i'],
         ]);
+
+        $categoria = CategoriaServicio::with('tarifa')->findOrFail($datos['idCategoriaServicio']);
+        $precioServicio = TarifaService::precioServicio(
+            $categoria->tarifa,
+            (bool) ($datos['muySucio'] ?? false),
+        );
+        $totalAccesorios = $this->totalAccesorios($datos['accesorios'] ?? []);
 
         $inicio = Carbon::parse($datos['fechaInicio'].' '.$datos['horaInicio']);
         $fin = ! empty($datos['fechaRegreso'])
@@ -46,10 +56,15 @@ class IngresoController extends Controller
         return response()->json([
             'minutos' => $minutos,
             'dias' => $dias,
-            'monto' => TarifaService::total($minutos, $datos['tipo'] ?? null, $datos['servicio'] ?? null),
+            'precioServicio' => $precioServicio,
+            'accesorios' => $totalAccesorios,
+            'monto' => TarifaService::total($minutos, $precioServicio, $totalAccesorios),
         ]);
     }
 
+    /**
+     * Ingresos activos (sin fecha de término) con monto proyectado.
+     */
     public function index(): JsonResponse
     {
         $ingresos = Ingreso::with([
@@ -58,6 +73,8 @@ class IngresoController extends Controller
             'vehiculo.tipo',
             'fila',
             'servicio',
+            'categoriaServicio.tarifa',
+            'accesorios.servicio',
             'fotos',
         ])
             ->whereNull('fechaTermino')
@@ -68,14 +85,32 @@ class IngresoController extends Controller
     }
 
     /**
-     * Registra una recepciÃ³n en patio de forma transaccional.
+     * Registra una recepción en patio de forma transaccional.
      */
     public function store(StoreIngresoRequest $request): JsonResponse
     {
         $datos = $request->validated();
         $usuario = $request->user();
 
-        $ingreso = DB::transaction(function () use ($datos, $usuario): Ingreso {
+        $categoria = $this->resolverCategoria(
+            $datos['idCategoriaServicio'] ?? null,
+            (int) $datos['idTipoVehiculo'],
+        );
+
+        if (! $categoria || ! $categoria->tarifa) {
+            throw ValidationException::withMessages([
+                'idCategoriaServicio' => 'No existe una tarifa de lavado para esta categoría.',
+            ]);
+        }
+
+        $muySucio = (bool) ($datos['muySucio'] ?? false);
+        $precioServicio = TarifaService::precioServicio($categoria->tarifa, $muySucio);
+        $accesorios = $datos['accesorios'] ?? [];
+
+        // Valida los accesorios antes de abrir la transacción.
+        $this->totalAccesorios($accesorios);
+
+        $ingreso = DB::transaction(function () use ($datos, $usuario, $categoria, $muySucio, $precioServicio, $accesorios): Ingreso {
             $fila = DB::table('fila')
                 ->where('idFila', $datos['idFila'])
                 ->lockForUpdate()
@@ -92,7 +127,7 @@ class IngresoController extends Controller
 
             if ($ocupadas >= (int) $fila->capacidadTotal) {
                 throw ValidationException::withMessages([
-                    'idFila' => 'La fila seleccionada ya estÃ¡ completa.',
+                    'idFila' => 'La fila seleccionada ya está completa.',
                 ]);
             }
 
@@ -106,7 +141,7 @@ class IngresoController extends Controller
 
                 if ($activo) {
                     throw ValidationException::withMessages([
-                        'patente' => 'El vehÃ­culo ya tiene un ingreso activo.',
+                        'patente' => 'El vehículo ya tiene un ingreso activo.',
                     ]);
                 }
             }
@@ -129,8 +164,11 @@ class IngresoController extends Controller
             ]);
             $vehiculo->save();
 
-            return Ingreso::create([
-                'idServicioExtra' => $datos['idServicioExtra'] ?? null,
+            $nuevo = Ingreso::create([
+                'idServicioExtra' => null,
+                'idCategoriaServicio' => $categoria->idCategoriaServicio,
+                'muySucio' => $muySucio,
+                'precioServicio' => $precioServicio,
                 'idUsuario' => $usuario->idUsuario,
                 'idVehiculo' => $vehiculo->idVehiculo,
                 'idFilaEstacionamiento' => $fila->idFila,
@@ -144,9 +182,41 @@ class IngresoController extends Controller
                 'observacion' => $datos['observacion'] ?? null,
                 'estado' => 'abierto',
             ]);
+
+            foreach ($accesorios as $accesorio) {
+                $servicio = ServicioExtra::where('activo', 1)->find($accesorio['idServicioExtra']);
+
+                if (! $servicio) {
+                    throw ValidationException::withMessages([
+                        'accesorios' => 'Uno de los accesorios seleccionados no está disponible.',
+                    ]);
+                }
+
+                $cantidad = (int) $accesorio['cantidad'];
+                $subtotal = round((float) $servicio->valor * $cantidad, 2);
+
+                IngresoAccesorio::create([
+                    'idIngreso' => $nuevo->idIngreso,
+                    'idServicioExtra' => $servicio->idServicioExtra,
+                    'cantidad' => $cantidad,
+                    'precioUnitario' => $servicio->valor,
+                    'subtotal' => $subtotal,
+                ]);
+            }
+
+            return $nuevo;
         });
 
-        $ingreso->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'fotos']);
+        $ingreso->load([
+            'cliente',
+            'vehiculo.modelo.marca',
+            'vehiculo.tipo',
+            'fila',
+            'servicio',
+            'categoriaServicio.tarifa',
+            'accesorios.servicio',
+            'fotos',
+        ]);
 
         return (new IngresoResource($ingreso))
             ->response()
@@ -154,7 +224,7 @@ class IngresoController extends Controller
     }
 
     /**
-     * Previsualiza dÃ­as y monto para una llegada determinada.
+     * Previsualiza días y monto para una llegada determinada.
      */
     public function preview(Request $request, Ingreso $ingreso): JsonResponse
     {
@@ -227,7 +297,16 @@ class IngresoController extends Controller
 
         [$cerrado, $minutos, $dias, $monto, $vuelto] = $resultado;
 
-        $cerrado->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'fotos']);
+        $cerrado->load([
+            'cliente',
+            'vehiculo.modelo.marca',
+            'vehiculo.tipo',
+            'fila',
+            'servicio',
+            'categoriaServicio.tarifa',
+            'accesorios.servicio',
+            'fotos',
+        ]);
 
         return response()->json([
             'data' => new IngresoResource($cerrado),
@@ -247,7 +326,7 @@ class IngresoController extends Controller
      */
     private function calcularCobro(Ingreso $ingreso, string $fecha, string $hora): array
     {
-        $ingreso->loadMissing(['vehiculo.tipo', 'servicio']);
+        $ingreso->loadMissing(['accesorios']);
 
         $inicio = Carbon::parse($ingreso->fechaInicio.' '.$ingreso->horaInicio);
         $fin = Carbon::parse($fecha.' '.$hora);
@@ -262,8 +341,8 @@ class IngresoController extends Controller
         $dias = TarifaService::diasCobrables($minutos);
         $monto = TarifaService::total(
             $minutos,
-            $ingreso->vehiculo?->tipo?->tipoVehiculo,
-            $ingreso->servicio?->servicioExtra,
+            (float) ($ingreso->precioServicio ?? 0),
+            (float) $ingreso->accesorios->sum('subtotal'),
         );
 
         return [$minutos, $dias, $monto];
@@ -271,8 +350,59 @@ class IngresoController extends Controller
 
     public function show(Ingreso $ingreso): JsonResponse
     {
-        $ingreso->load(['cliente', 'vehiculo.modelo.marca', 'vehiculo.tipo', 'fila', 'servicio', 'fotos']);
+        $ingreso->load([
+            'cliente',
+            'vehiculo.modelo.marca',
+            'vehiculo.tipo',
+            'fila',
+            'servicio',
+            'categoriaServicio.tarifa',
+            'accesorios.servicio',
+            'fotos',
+        ]);
 
         return (new IngresoResource($ingreso))->response();
+    }
+
+    private function resolverCategoria(?int $idCategoria, int $idTipoVehiculo): ?CategoriaServicio
+    {
+        if ($idCategoria) {
+            return CategoriaServicio::with('tarifa')->find($idCategoria);
+        }
+
+        return CategoriaServicio::with('tarifa')
+            ->whereHas('tiposVehiculo', fn ($query) => $query->where('idTipoVehiculo', $idTipoVehiculo))
+            ->first();
+    }
+
+    /**
+     * @param  array<int, array{idServicioExtra: int, cantidad: int}>  $accesorios
+     */
+    private function totalAccesorios(array $accesorios): float
+    {
+        if ($accesorios === []) {
+            return 0.0;
+        }
+
+        $servicios = ServicioExtra::where('activo', 1)
+            ->whereIn('idServicioExtra', array_column($accesorios, 'idServicioExtra'))
+            ->get()
+            ->keyBy('idServicioExtra');
+
+        $total = 0.0;
+
+        foreach ($accesorios as $accesorio) {
+            $servicio = $servicios->get($accesorio['idServicioExtra']);
+
+            if (! $servicio) {
+                throw ValidationException::withMessages([
+                    'accesorios' => 'Uno de los accesorios seleccionados no está disponible.',
+                ]);
+            }
+
+            $total += (float) $servicio->valor * (int) $accesorio['cantidad'];
+        }
+
+        return round($total, 2);
     }
 }
