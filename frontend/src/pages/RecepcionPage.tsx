@@ -56,7 +56,9 @@ function formularioInicial() {
     idModelo: '',
     idTipoVehiculo: '',
     idFila: '',
-    idServicioExtra: '',
+    idCategoriaServicio: '',
+    muySucio: false,
+    accesorios: [] as number[],
     fechaInicio: fechaHoy(),
     horaInicio: horaAhora(),
     fechaRegreso: '',
@@ -80,7 +82,12 @@ export function RecepcionPage() {
   const [ok, setOk] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [form, setForm] = useState(formularioInicial())
-  const [estimacion, setEstimacion] = useState<{ dias: number; monto: number } | null>(null)
+  const [estimacion, setEstimacion] = useState<{
+    dias: number
+    monto: number
+    precioServicio: number
+    accesorios: number
+  } | null>(null)
   const [cobro, setCobro] = useState<IngresoResumen | null>(null)
   const [fotos, setFotos] = useState<FotoPendiente[]>([])
   const [abrirFotos, setAbrirFotos] = useState(false)
@@ -110,36 +117,36 @@ export function RecepcionPage() {
   }, [cargar])
 
   useEffect(() => {
-    if (!form.idTipoVehiculo || !catalogos) {
+    if (!form.idCategoriaServicio || !catalogos) {
       setEstimacion(null)
       return
     }
 
-    const tipo = catalogos.tipos.find(
-      (item) => String(item.idTipoVehiculo) === form.idTipoVehiculo,
-    )?.tipoVehiculo
-    const servicio = catalogos.servicios.find(
-      (item) => String(item.idServicioExtra) === form.idServicioExtra,
-    )?.servicioExtra
-
     const temporizador = window.setTimeout(() => {
       estimarIngreso({
-        tipo,
-        servicio,
+        idCategoriaServicio: Number(form.idCategoriaServicio),
+        muySucio: form.muySucio,
+        accesorios: form.accesorios.map((id) => ({ idServicioExtra: id, cantidad: 1 })),
         fechaInicio: form.fechaInicio,
         horaInicio: form.horaInicio,
         fechaRegreso: form.fechaRegreso || undefined,
         horaRegreso: form.horaRegreso || undefined,
       })
-        .then((respuesta) => setEstimacion({ dias: respuesta.dias, monto: respuesta.monto }))
+        .then((respuesta) => setEstimacion({
+          dias: respuesta.dias,
+          monto: respuesta.monto,
+          precioServicio: respuesta.precioServicio,
+          accesorios: respuesta.accesorios,
+        }))
         .catch(() => setEstimacion(null))
     }, 350)
 
     return () => window.clearTimeout(temporizador)
   }, [
     catalogos,
-    form.idTipoVehiculo,
-    form.idServicioExtra,
+    form.idCategoriaServicio,
+    form.muySucio,
+    form.accesorios,
     form.fechaInicio,
     form.horaInicio,
     form.fechaRegreso,
@@ -155,9 +162,29 @@ export function RecepcionPage() {
 
   const modelos = catalogos?.marcas.find((marca) => String(marca.idMarca) === form.idMarca)?.modelos ?? []
   const filaSeleccionada = filas.find((fila) => String(fila.idFila) === form.idFila)
-  const servicioSeleccionado = catalogos?.servicios.find(
-    (servicio) => String(servicio.idServicioExtra) === form.idServicioExtra,
+  const categoriaSeleccionada = catalogos?.categorias.find(
+    (categoria) => String(categoria.idCategoriaServicio) === form.idCategoriaServicio,
   )
+
+  function cambiarTipo(valor: string) {
+    const tipo = catalogos?.tipos.find((item) => String(item.idTipoVehiculo) === valor)
+    setForm((previo) => ({
+      ...previo,
+      idTipoVehiculo: valor,
+      idCategoriaServicio: tipo?.idCategoriaServicio
+        ? String(tipo.idCategoriaServicio)
+        : previo.idCategoriaServicio,
+    }))
+  }
+
+  function alternarAccesorio(idServicioExtra: number) {
+    setForm((previo) => ({
+      ...previo,
+      accesorios: previo.accesorios.includes(idServicioExtra)
+        ? previo.accesorios.filter((id) => id !== idServicioExtra)
+        : [...previo.accesorios, idServicioExtra],
+    }))
+  }
 
   function agregarFotos(archivos: File[]) {
     const nuevas = archivos.map((archivo) => ({
@@ -201,7 +228,9 @@ export function RecepcionPage() {
         idModelo: Number(form.idModelo),
         idTipoVehiculo: Number(form.idTipoVehiculo),
         idFila: Number(form.idFila),
-        idServicioExtra: form.idServicioExtra ? Number(form.idServicioExtra) : null,
+        idCategoriaServicio: form.idCategoriaServicio ? Number(form.idCategoriaServicio) : null,
+        muySucio: form.muySucio,
+        accesorios: form.accesorios.map((id) => ({ idServicioExtra: id, cantidad: 1 })),
         fechaInicio: form.fechaInicio,
         horaInicio: form.horaInicio,
         fechaRegreso: form.fechaRegreso || null,
@@ -335,7 +364,7 @@ export function RecepcionPage() {
               <div>
                 <label htmlFor="rTipo" className="pc-label">Tipo *</label>
                 <select id="rTipo" className="pc-input" required value={form.idTipoVehiculo}
-                  onChange={(evento) => campo('idTipoVehiculo', evento.target.value)}>
+                  onChange={(evento) => cambiarTipo(evento.target.value)}>
                   <option value="">Selecciona</option>
                   {catalogos?.tipos.map((tipo) => (
                     <option key={tipo.idTipoVehiculo} value={tipo.idTipoVehiculo}>{tipo.tipoVehiculo}</option>
@@ -365,17 +394,25 @@ export function RecepcionPage() {
                   </p>
                 )}
               </div>
-              <div>
-                <label htmlFor="rServicio" className="pc-label">Servicio extra</label>
-                <select id="rServicio" className="pc-input" value={form.idServicioExtra}
-                  onChange={(evento) => campo('idServicioExtra', evento.target.value)}>
-                  <option value="">Sin servicio</option>
-                  {catalogos?.servicios.map((servicio) => (
-                    <option key={servicio.idServicioExtra} value={servicio.idServicioExtra}>
-                      {servicio.servicioExtra} · ${Number(servicio.valor).toLocaleString('es-CL')}
+              <div className="sm:col-span-2">
+                <label htmlFor="rCategoria" className="pc-label">Categoría de lavado *</label>
+                <select id="rCategoria" className="pc-input" required value={form.idCategoriaServicio}
+                  onChange={(evento) => campo('idCategoriaServicio', evento.target.value)}>
+                  <option value="">Selecciona</option>
+                  {catalogos?.categorias.map((categoria) => (
+                    <option key={categoria.idCategoriaServicio} value={categoria.idCategoriaServicio}>
+                      {categoria.categoria} · ${categoria.precioNormal.toLocaleString('es-CL')}
+                      {categoria.precioMuySucio !== null
+                        ? ` / muy sucio $${categoria.precioMuySucio.toLocaleString('es-CL')}`
+                        : ''}
                     </option>
                   ))}
                 </select>
+                <label className="mt-2 flex min-h-[40px] cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.muySucio}
+                    onChange={(evento) => campo('muySucio', evento.target.checked)} />
+                  Vehículo muy sucio
+                </label>
               </div>
               <div>
                 <label htmlFor="rFechaInicio" className="pc-label">Fecha inicio *</label>
@@ -411,14 +448,33 @@ export function RecepcionPage() {
               </div>
             </div>
             <div className="mt-3">
+              <p className="pc-label">Accesorios</p>
+              <div className="flex flex-wrap gap-4">
+                {catalogos?.servicios.map((servicio) => (
+                  <label key={servicio.idServicioExtra} className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox"
+                      checked={form.accesorios.includes(servicio.idServicioExtra)}
+                      onChange={() => alternarAccesorio(servicio.idServicioExtra)} />
+                    {servicio.servicioExtra} · ${Number(servicio.valor).toLocaleString('es-CL')}
+                  </label>
+                ))}
+                {(catalogos?.servicios.length ?? 0) === 0 && (
+                  <span className="text-xs text-pc-muted">Sin accesorios disponibles.</span>
+                )}
+              </div>
+            </div>
+            <div className="mt-3">
               <label htmlFor="rObservacion" className="pc-label">Observaciones</label>
               <textarea id="rObservacion" className="pc-input" rows={2} maxLength={500} value={form.observacion}
                 onChange={(evento) => campo('observacion', evento.target.value)} />
             </div>
-            {servicioSeleccionado && (
+            {categoriaSeleccionada && (
               <p className="mt-2 text-xs text-pc-muted">
-                Servicio seleccionado: {servicioSeleccionado.servicioExtra}. El monto final se calcula con los
-                días de estadía y el tipo de vehículo.
+                Lavado: {categoriaSeleccionada.categoria}
+                {form.muySucio && categoriaSeleccionada.precioMuySucio !== null
+                  ? ` · muy sucio $${categoriaSeleccionada.precioMuySucio.toLocaleString('es-CL')}`
+                  : ` · $${categoriaSeleccionada.precioNormal.toLocaleString('es-CL')}`}
+                {form.accesorios.length > 0 ? ` · ${form.accesorios.length} accesorio(s)` : ''}.
               </p>
             )}
           </section>
@@ -436,11 +492,15 @@ export function RecepcionPage() {
           <div className="text-sm">
             {estimacion ? (
               <>
-                Estimación: <strong>{estimacion.dias} día(s)</strong> ·{' '}
-                <strong className="text-pc-mint">${estimacion.monto.toLocaleString('es-CL')}</strong>
+                Estimación: <strong>{estimacion.dias} día(s)</strong> · lavado{' '}
+                <strong>${estimacion.precioServicio.toLocaleString('es-CL')}</strong>
+                {estimacion.accesorios > 0 && (
+                  <> + accesorios <strong>${estimacion.accesorios.toLocaleString('es-CL')}</strong></>
+                )}{' '}
+                · total <strong className="text-pc-mint">${estimacion.monto.toLocaleString('es-CL')}</strong>
               </>
             ) : (
-              <span className="text-pc-muted">Selecciona tipo de vehículo y fechas para estimar.</span>
+              <span className="text-pc-muted">Selecciona categoría de lavado y fechas para estimar.</span>
             )}
           </div>
           <div className="flex justify-end gap-2 border-t border-pc-border pt-4">

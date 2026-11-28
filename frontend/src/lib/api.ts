@@ -179,17 +179,25 @@ export function listarIngresos(): Promise<Paginated<IngresoResumen>> {
   return request<Paginated<IngresoResumen>>('/ingresos')
 }
 
-export function estimarIngreso(params: {
-  tipo?: string
-  servicio?: string
+export function estimarIngreso(datos: {
+  idCategoriaServicio: number
+  muySucio: boolean
+  accesorios: Array<{ idServicioExtra: number; cantidad: number }>
   fechaInicio: string
   horaInicio: string
   fechaRegreso?: string
   horaRegreso?: string
-}): Promise<{ minutos: number; dias: number; monto: number }> {
-  return request<{ minutos: number; dias: number; monto: number }>(
-    `/ingresos/estimar${queryString(params)}`,
-  )
+}): Promise<{
+  minutos: number
+  dias: number
+  precioServicio: number
+  accesorios: number
+  monto: number
+}> {
+  return request('/ingresos/estimar', {
+    method: 'POST',
+    body: JSON.stringify(datos),
+  })
 }
 
 export function crearIngreso(datos: IngresoPayload): Promise<{ data: IngresoResumen }> {

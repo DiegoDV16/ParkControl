@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CategoriaServicio;
 use App\Models\Marca;
 use App\Models\ServicioExtra;
 use App\Models\TipoVehiculo;
@@ -20,6 +21,19 @@ class CatalogoController extends Controller
             ->orderBy('marca')
             ->get(['idMarca', 'marca']);
 
+        $categorias = CategoriaServicio::with('tarifa')
+            ->orderBy('idCategoriaServicio')
+            ->get()
+            ->map(fn (CategoriaServicio $categoria) => [
+                'idCategoriaServicio' => (int) $categoria->idCategoriaServicio,
+                'categoria' => $categoria->categoria,
+                'precioNormal' => (float) ($categoria->tarifa?->precioNormal ?? 0),
+                'precioMuySucio' => $categoria->tarifa?->precioMuySucio !== null
+                    ? (float) $categoria->tarifa->precioMuySucio
+                    : null,
+            ])
+            ->values();
+
         return response()->json([
             'marcas' => $marcas->map(fn (Marca $marca) => [
                 'idMarca' => (int) $marca->idMarca,
@@ -29,11 +43,12 @@ class CatalogoController extends Controller
                     'modelo' => $modelo->modelo,
                 ])->values(),
             ])->values(),
+            'categorias' => $categorias,
             'servicios' => ServicioExtra::where('activo', 1)
                 ->orderBy('servicioExtra')
                 ->get(['idServicioExtra', 'servicioExtra', 'valor']),
             'tipos' => TipoVehiculo::orderBy('idTipoVehiculo')
-                ->get(['idTipoVehiculo', 'tipoVehiculo']),
+                ->get(['idTipoVehiculo', 'tipoVehiculo', 'idCategoriaServicio']),
         ]);
     }
 }

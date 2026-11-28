@@ -24,7 +24,8 @@ class JefaturaController extends Controller
             'vehiculo.tipo',
             'fila',
             'servicio',
-            'danios',
+            'categoriaServicio.tarifa',
+            'accesorios.servicio',
             'fotos',
         ])
             ->whereNull('fechaTermino')

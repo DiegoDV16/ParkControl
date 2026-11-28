@@ -63,6 +63,13 @@ export interface MarcaCatalogo {
   modelos: ModeloCatalogo[]
 }
 
+export interface CategoriaServicio {
+  idCategoriaServicio: number
+  categoria: string
+  precioNormal: number
+  precioMuySucio: number | null
+}
+
 export interface ServicioCatalogo {
   idServicioExtra: number
   servicioExtra: string
@@ -72,10 +79,12 @@ export interface ServicioCatalogo {
 export interface TipoVehiculoCatalogo {
   idTipoVehiculo: number
   tipoVehiculo: string
+  idCategoriaServicio: number | null
 }
 
 export interface Catalogos {
   marcas: MarcaCatalogo[]
+  categorias: CategoriaServicio[]
   servicios: ServicioCatalogo[]
   tipos: TipoVehiculoCatalogo[]
 }
@@ -98,6 +107,17 @@ export interface IngresoResumen {
   cliente: { idCliente: number; rut: string; nombre: string }
   vehiculo: { idVehiculo: number; patente: string; marca: string | null; modelo: string | null; tipo: string | null }
   servicio: string | null
+  categoriaServicio?: string | null
+  muySucio?: boolean
+  precioServicio?: number
+  accesorios?: Array<{
+    idServicioExtra: number
+    nombre: string | null
+    cantidad: number
+    precioUnitario: number
+    subtotal: number
+  }>
+  accesoriosTotal?: number
   dias: number
   montoProyectado: number
   inspeccionFotos?: FotoInspeccion[]
@@ -114,6 +134,9 @@ export interface IngresoPayload {
   idModelo: number
   idTipoVehiculo: number
   idFila: number
+  idCategoriaServicio?: number | null
+  muySucio?: boolean
+  accesorios?: Array<{ idServicioExtra: number; cantidad: number }>
   idServicioExtra?: number | null
   fechaInicio: string
   horaInicio: string

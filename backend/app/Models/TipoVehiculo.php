@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TipoVehiculo extends Model
 {
@@ -12,5 +13,10 @@ class TipoVehiculo extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['tipoVehiculo'];
+    protected $fillable = ['tipoVehiculo', 'idCategoriaServicio'];
+
+    public function categoriaServicio(): BelongsTo
+    {
+        return $this->belongsTo(CategoriaServicio::class, 'idCategoriaServicio', 'idCategoriaServicio');
+    }
 }

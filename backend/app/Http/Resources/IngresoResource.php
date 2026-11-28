@@ -27,13 +27,16 @@ class IngresoResource extends JsonResource
         $minutos = max(1, (int) ceil($inicio->diffInMinutes($fin, true)));
         $dias = TarifaService::diasCobrables($minutos);
 
-        $tipo = $this->vehiculo?->tipo?->tipoVehiculo;
-        $servicioNombre = $this->servicio?->servicioExtra;
+        $precioServicio = (float) ($this->precioServicio ?? 0);
+        $accesoriosTotal = $this->relationLoaded('accesorios')
+            ? (float) $this->accesorios->sum('subtotal')
+            : 0.0;
+
         $monto = $this->estado === 'anulado'
             ? 0
             : ($this->estado === 'cerrado' && $this->montoTotal !== null
                 ? (float) $this->montoTotal
-                : TarifaService::total($minutos, $tipo, $servicioNombre));
+                : TarifaService::total($minutos, $precioServicio, $accesoriosTotal));
 
         return [
             'idIngreso' => (int) $this->idIngreso,
@@ -63,9 +66,23 @@ class IngresoResource extends JsonResource
                 'patente' => $this->vehiculo?->patente,
                 'marca' => $this->vehiculo?->modelo?->marca?->marca,
                 'modelo' => $this->vehiculo?->modelo?->modelo,
-                'tipo' => $tipo,
+                'tipo' => $this->vehiculo?->tipo?->tipoVehiculo,
             ],
-            'servicio' => $servicioNombre,
+            'servicio' => $this->servicio?->servicioExtra,
+            'categoriaServicio' => $this->whenLoaded(
+                'categoriaServicio',
+                fn () => $this->categoriaServicio?->categoria,
+            ),
+            'muySucio' => (bool) $this->muySucio,
+            'precioServicio' => $precioServicio,
+            'accesorios' => $this->whenLoaded('accesorios', fn () => $this->accesorios->map(fn ($accesorio) => [
+                'idServicioExtra' => (int) $accesorio->idServicioExtra,
+                'nombre' => $accesorio->servicio?->servicioExtra,
+                'cantidad' => (int) $accesorio->cantidad,
+                'precioUnitario' => (float) $accesorio->precioUnitario,
+                'subtotal' => (float) $accesorio->subtotal,
+            ])->values()),
+            'accesoriosTotal' => $accesoriosTotal,
             'minutos' => $minutos,
             'dias' => $dias,
             'montoProyectado' => $monto,

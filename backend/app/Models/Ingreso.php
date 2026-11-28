@@ -16,6 +16,21 @@ class Ingreso extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'muySucio' => 'bool',
+        'precioServicio' => 'float',
+    ];
+
+    public function categoriaServicio(): BelongsTo
+    {
+        return $this->belongsTo(CategoriaServicio::class, 'idCategoriaServicio', 'idCategoriaServicio');
+    }
+
+    public function accesorios(): HasMany
+    {
+        return $this->hasMany(IngresoAccesorio::class, 'idIngreso', 'idIngreso');
+    }
+
     public function fotos(): HasMany
     {
         return $this->hasMany(InspeccionFoto::class, 'idIngreso', 'idIngreso');

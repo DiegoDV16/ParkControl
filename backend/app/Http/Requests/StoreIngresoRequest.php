@@ -50,6 +50,11 @@ class StoreIngresoRequest extends FormRequest
             'idTipoVehiculo' => ['required', 'integer', 'exists:tipovehiculo,idTipoVehiculo'],
 
             'idFila' => ['required', 'integer', 'exists:fila,idFila'],
+            'idCategoriaServicio' => ['nullable', 'integer', 'exists:categoria_servicio,idCategoriaServicio'],
+            'muySucio' => ['boolean'],
+            'accesorios' => ['nullable', 'array'],
+            'accesorios.*.idServicioExtra' => ['required_with:accesorios', 'integer', 'distinct', 'exists:servicioextra,idServicioExtra'],
+            'accesorios.*.cantidad' => ['required_with:accesorios', 'integer', 'min:1', 'max:10'],
             'idServicioExtra' => ['nullable', 'integer', 'exists:servicioextra,idServicioExtra'],
 
             'fechaInicio' => ['required', 'date'],
